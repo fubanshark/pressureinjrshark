@@ -33,11 +33,12 @@ const callHospital = document.getElementById("callHospital");
 const callHospitalText = document.getElementById("callHospitalText");
 const retryBtn = document.getElementById("retryBtn");
 
+
 // ===== 2. ค่าตั้งต้น =====
-const allowedTypes = ["image/jpeg", "image/png"];
 const maxSizeMB = 10;
-const lowConfidence = 0.6;     // ต่ำกว่า 60% ให้เตือนว่าไม่ค่อยมั่นใจ
-const minLoadingMs = 1500;     // ให้หน้า "รอสักครู่" ค้างอย่างน้อยเท่านี้ (ไม่นับรวมในเวลาประมวลผลจริง)
+const lowConfidence = 0.6;
+const minLoadingMs = 1500;
+
 let currentUrl = null;
 let toastTimer = null;
 
@@ -49,45 +50,88 @@ function showView(name) {
   window.scrollTo(0, 0);
 }
 
-// ===== 4. เลือกรูป (ใช้ร่วมกันทั้งช่องถ่ายรูปและช่องอัปโหลด) =====
-function handleFile(file) {
-  if (!file) {
-    return;
-  }
-  if (!allowedTypes.includes(file.type)) {
-    resetPage("กรุณาเลือกไฟล์รูป .jpg หรือ .png เท่านั้น");
-    return;
-  }
+// ===== 4. เลือกหรืออัปโหลดรูป =====
+async function handleFile(file) {
+
+  if (!file) return;
+
+  // ตรวจสอบขนาดไฟล์
   if (file.size > maxSizeMB * 1024 * 1024) {
-    resetPage("ไฟล์ใหญ่เกินไป กรุณาเลือกรูปที่ไม่เกิน " + maxSizeMB + " MB");
+    statusText.textContent =
+      "ไฟล์ใหญ่เกินไป กรุณาเลือกรูปที่ไม่เกิน " + maxSizeMB + " MB";
     return;
   }
 
-  if (currentUrl) {
-    URL.revokeObjectURL(currentUrl);
+  // ตรวจสอบชนิดไฟล์เบื้องต้น
+  if (file.type && !file.type.startsWith("image/")) {
+    statusText.textContent =
+      "กรุณาเลือกไฟล์รูปภาพเท่านั้น";
+    return;
   }
-  currentUrl = URL.createObjectURL(file);
 
-  preview.src = currentUrl;
-  preview.hidden = false;
-  emptyState.hidden = true;
-  clearBtn.hidden = false;
-  statusText.textContent = "";
+  const newUrl = URL.createObjectURL(file);
 
-  analyzeBtn.disabled = false;
-  analyzeBtn.classList.remove("ready");
-  void analyzeBtn.offsetWidth;
-  analyzeBtn.classList.add("ready");
+  try {
 
-  showToast();
+    // ตรวจสอบว่ารูปสามารถเปิดอ่านได้จริง
+    const testImage = new Image();
+    testImage.src = newUrl;
+
+    await testImage.decode();
+
+    if (!testImage.naturalWidth || !testImage.naturalHeight) {
+      throw new Error("Invalid image");
+    }
+
+    // ยกเลิกรูปเดิมเมื่อเลือกรูปใหม่สำเร็จ
+    if (currentUrl) {
+      URL.revokeObjectURL(currentUrl);
+    }
+
+    currentUrl = newUrl;
+
+    // แสดงภาพตัวอย่าง
+    preview.src = currentUrl;
+    preview.hidden = false;
+
+    emptyState.hidden = true;
+    clearBtn.hidden = false;
+
+    statusText.textContent = "";
+
+    // เปิดปุ่มวิเคราะห์
+    analyzeBtn.disabled = false;
+    analyzeBtn.classList.remove("ready");
+
+    void analyzeBtn.offsetWidth;
+
+    analyzeBtn.classList.add("ready");
+
+    showToast();
+
+  } catch (error) {
+
+    URL.revokeObjectURL(newUrl);
+
+    console.error("Image loading error:", error);
+
+    statusText.textContent =
+      "ไม่สามารถเปิดรูปภาพนี้ได้ กรุณาเลือกรูป JPG, PNG หรือ WebP";
+
+  }
 }
 
+// ===== 4.1 ช่องอัปโหลดรูป =====
 imageInput.addEventListener("change", function () {
   handleFile(imageInput.files[0]);
 });
+
+// ===== 4.2 ช่องถ่ายรูป =====
 cameraInput.addEventListener("change", function () {
   handleFile(cameraInput.files[0]);
 });
+
+// ===== 4.3 ล้างรูป =====
 clearBtn.addEventListener("click", function () {
   resetPage("");
 });
